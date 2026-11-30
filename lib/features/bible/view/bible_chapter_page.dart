@@ -12,7 +12,9 @@ import 'package:work_hu/features/bible/providers/bible_provider.dart';
 import 'package:work_hu/features/bible/view/bible_annotation_widgets.dart';
 import 'package:work_hu/features/bible/view/bible_page.dart';
 import 'package:work_hu/features/bible/view/bible_widgets.dart';
+import 'package:work_hu/features/bible/view/reading_text_size.dart';
 import 'package:work_hu/features/reading_plan/data/model/bible_translation.dart' show translationById;
+import 'package:work_hu/app/widgets/home_leading.dart';
 
 /// One chapter (`/bible/:book/:chapter`, book = OSIS code such as "John") in the active translation, with previous /
 /// next across books (also by swiping). Opening it makes it the "Continue" chapter. Tapping verses selects them and
@@ -35,6 +37,7 @@ class BibleChapterPage extends ConsumerStatefulWidget {
 class _BibleChapterPageState extends ConsumerState<BibleChapterPage> {
   final _selected = <int>{};
   final _keys = <int, GlobalKey>{};
+  final _scroll = ScrollController();
   Set<int> _flash = const {};
   Timer? _flashTimer;
   bool _focused = false;
@@ -51,10 +54,8 @@ class _BibleChapterPageState extends ConsumerState<BibleChapterPage> {
     final verse = widget.focusVerse;
     if (_focused || verse == null) return;
     _focused = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _keys[verse]?.currentContext;
-      if (target == null || !mounted) return;
-      Scrollable.ensureVisible(target, alignment: 0.2, duration: const Duration(milliseconds: 300));
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!await _scrollToVerse(verse) || !mounted) return;
       setState(() => _flash = {for (var v = verse; v <= (widget.focusEnd ?? verse); v++) v});
       _flashTimer = Timer(const Duration(seconds: 2), () {
         if (mounted) setState(() => _flash = const {});
@@ -62,9 +63,38 @@ class _BibleChapterPageState extends ConsumerState<BibleChapterPage> {
     });
   }
 
+  /// The list only builds the verses near the screen, so a verse further down has no widget to scroll to yet: the
+  /// list is moved a screen at a time towards it (down, or up if it went past) until it is built, then scrolled to.
+  Future<bool> _scrollToVerse(int verse) async {
+    for (var step = 0; step < 300 && mounted; step++) {
+      final target = _keys[verse]?.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(target, alignment: 0.2, duration: const Duration(milliseconds: 300));
+        return true;
+      }
+      if (!_scroll.hasClients) {
+        await WidgetsBinding.instance.endOfFrame;
+        continue;
+      }
+      final built = [
+        for (final e in _keys.entries)
+          if (e.value.currentContext != null) e.key,
+      ];
+      final position = _scroll.position;
+      final down = built.isEmpty || built.every((v) => v < verse);
+      final to = down ? position.pixels + position.viewportDimension : position.pixels - position.viewportDimension;
+      final clamped = to.clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (clamped == position.pixels) return false; // at the end and still not there: no such verse
+      _scroll.jumpTo(clamped);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    return false;
+  }
+
   @override
   void dispose() {
     _flashTimer?.cancel();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -77,6 +107,7 @@ class _BibleChapterPageState extends ConsumerState<BibleChapterPage> {
     final position = BiblePosition(osis, chapter);
     return Scaffold(
       appBar: AppBar(
+        leading: homeLeading(context),
         // "Róm 4 ▾": the Bible page's book grid, then chapter and verse; back to the Bible page when it is open (also
         // past the notes list), else the Bible page takes the reader's place (opened from Home's "Continue")
         title: InkWell(
@@ -101,7 +132,7 @@ class _BibleChapterPageState extends ConsumerState<BibleChapterPage> {
             ],
           ),
         ),
-        actions: const [BibleParallelButton(), BibleTranslationButton()],
+        actions: const [ReadingTextSizeButton(), BibleParallelButton(), BibleTranslationButton()],
       ),
       body: BibleTextView(
         builder: (context, bible) {
@@ -126,6 +157,7 @@ class _BibleChapterPageState extends ConsumerState<BibleChapterPage> {
             selected: _selected,
             flash: _flash,
             keyOf: _keyOf,
+            scroll: _scroll,
             onTap: _toggle,
             onNotes: (notes) => showNotesSheet(context, ref, book.name, notes),
           );
@@ -140,16 +172,19 @@ class _BibleChapterPageState extends ConsumerState<BibleChapterPage> {
                     if (v < -300 && next != null) context.pushReplacement(next.route);
                     if (v > 300 && previous != null) context.pushReplacement(previous.route);
                   },
-                  child: secondId == null
-                      ? _Verses(bible: bible, verses: verses, view: view)
-                      : _ParallelVerses(
-                          bible: bible,
-                          verses: verses,
-                          position: position,
-                          secondId: secondId,
-                          view: view,
-                          annotations: annotations,
-                        ),
+                  // the verses in the reader's text size; the bars around them stay as they are
+                  child: ReadingTextScale(
+                    child: secondId == null
+                        ? _Verses(bible: bible, verses: verses, view: view)
+                        : _ParallelVerses(
+                            bible: bible,
+                            verses: verses,
+                            position: position,
+                            secondId: secondId,
+                            view: view,
+                            annotations: annotations,
+                          ),
+                  ),
                 ),
               ),
               if (_selected.isNotEmpty)
@@ -214,6 +249,7 @@ class _VerseView {
     required this.selected,
     required this.flash,
     required this.keyOf,
+    required this.scroll,
     required this.onTap,
     required this.onNotes,
   });
@@ -222,6 +258,9 @@ class _VerseView {
   final Set<int> selected;
   final Set<int> flash;
   final GlobalKey Function(int verse) keyOf;
+
+  /// The verse list's scroll position, so a verse further down can be brought into view.
+  final ScrollController scroll;
   final void Function(int verse) onTap;
   final void Function(List<BibleAnnotation> notes) onNotes;
 }
@@ -391,6 +430,7 @@ class _ParallelVerses extends ConsumerWidget {
     );
 
     return ListView(
+      controller: view.scroll,
       padding: EdgeInsets.fromLTRB(8.sp, 8.sp, 8.sp, 16.sp),
       children: [
         row(Text(bible.name, style: nameStyle), Text(second?.name ?? secondInfo?.name ?? secondId, style: nameStyle)),
@@ -465,6 +505,7 @@ class _Verses extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ListView(
+      controller: view.scroll,
       padding: EdgeInsets.fromLTRB(12.sp, 8.sp, 12.sp, 16.sp),
       children: [
         Padding(

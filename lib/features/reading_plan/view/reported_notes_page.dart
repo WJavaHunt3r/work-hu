@@ -84,7 +84,7 @@ class _ReportedCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              "${"reading_plan_psalm_title".i18n([note.item.toString()])}, ${"reading_plan_public_verses".i18n([range])}  ·  ${note.author}",
+              "${(ref.watch(readingPlanProvider).plan?.textKey("reading_plan_psalm_title") ?? "reading_plan_psalm_title").i18n([note.item.toString()])}, ${"reading_plan_public_verses".i18n([range])}  ·  ${note.author}",
               style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
             ),
             SizedBox(height: 4.sp),

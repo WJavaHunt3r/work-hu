@@ -12,6 +12,8 @@ import 'package:work_hu/app/update/app_update_checker.dart';
 import 'package:work_hu/app/locator.dart';
 import 'package:work_hu/app/notifications/push_service.dart';
 import 'package:work_hu/dukapp.dart';
+import 'package:work_hu/features/tv/tv_device.dart';
+import 'package:work_hu/features/tv/view/tv_app.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +31,11 @@ void main() async {
   await PushService.instance.init();
   usePathUrlStrategy();
   GoRouter.optionURLReflectsImperativeAPIs = true;
+  // Android TV / Google TV: only the live broadcasts, made for the remote, signed in with a QR code (TvApp)
+  if (await TvDevice.isTv()) {
+    runApp(const ProviderScope(child: TvApp()));
+    return;
+  }
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
   runApp(const ProviderScope(child: OverlaySupport.global(child: DukApp())));
 

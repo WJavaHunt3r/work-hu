@@ -58,6 +58,16 @@ class ReadingPlanModel {
   final int participants;
   final int totalReadings;
 
+  /// Psalms plans read the psalms bundled in the app; a plan of another book ([bookKey] an OSIS code like "Luke")
+  /// reads its chapters from the downloaded Bible. Item n is psalm n, or chapter n of the book.
+  bool get isPsalms => bookKey.isEmpty || bookKey == 'Ps';
+
+  /// The OSIS code of the book read: "Ps", "Luke".
+  String get book => isPsalms ? 'Ps' : bookKey;
+
+  /// The translation key for this plan: [key] speaks of psalms, its "_ch" variant of chapters.
+  String textKey(String key) => isPsalms ? key : '${key}_ch';
+
   int get readCount => myItems.length;
   int get remaining => itemCount - readCount;
   double get progress => itemCount == 0 ? 0 : readCount / itemCount;

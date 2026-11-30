@@ -1,8 +1,14 @@
 package com.ktk.dukapp
 
+import android.app.UiModeManager
 import android.content.ContentValues
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import com.ryanheise.audioservice.AudioServiceFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,6 +19,24 @@ class MainActivity: AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Whether this is a TV (Android TV / Google TV: the app then shows only the live broadcasts, see TvApp) and its
+        // name, which the phone shows when the TV asks to be signed in
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dukapp/device").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isTv" -> {
+                    val uiMode = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+                    result.success(
+                        uiMode.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+                            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                    )
+                }
+                "deviceName" -> result.success(
+                    Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
+                        ?: listOf(Build.MANUFACTURER, Build.MODEL).joinToString(" ")
+                )
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dukapp/downloads").setMethodCallHandler { call, result ->
             if (call.method != "save") {
                 result.notImplemented()

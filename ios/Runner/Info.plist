@@ -59,6 +59,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>DukApp uses the camera so job organisers can send photos in a job's chat.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>DukApp lets job organisers pick photos from the library to send in a job's chat.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_googlecast._tcp</string>

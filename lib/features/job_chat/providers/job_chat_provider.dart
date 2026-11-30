@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -8,6 +9,19 @@ import 'package:work_hu/features/job_chat/data/model/job_chat_models.dart';
 import 'package:work_hu/features/job_chat/data/repository/job_chat_repository.dart';
 
 final jobChatRepoProvider = Provider<JobChatRepository>((ref) => JobChatRepository(JobChatApi()));
+
+/// Who reacted to a message; loaded when the list is opened.
+final jobChatReactorsProvider = FutureProvider.autoDispose.family<JobChatReactorsModel, ({num jobId, num messageId})>(
+  (ref, key) => ref.read(jobChatRepoProvider).getReactors(key.jobId, key.messageId),
+);
+
+/// Images this phone just sent, by message: shown from here instead of downloading them again.
+final Map<({num jobId, num messageId}), Uint8List> _sentImages = {};
+
+/// A chat image's bytes. An image never changes, so it is kept for as long as the app runs.
+final jobChatImageProvider = FutureProvider.family<Uint8List, ({num jobId, num messageId})>(
+  (ref, key) async => _sentImages.remove(key) ?? await ref.read(jobChatRepoProvider).getImage(key.jobId, key.messageId),
+);
 
 final jobChatProvider = StateNotifierProvider.autoDispose.family<JobChatNotifier, JobChatState, num>(
   (ref, jobId) => JobChatNotifier(ref.read(jobChatRepoProvider), jobId),
@@ -21,6 +35,9 @@ class JobChatState {
     this.loading = true,
     this.hasOlder = false,
     this.sending = false,
+    this.canSendImages = false,
+    this.uploadPreview,
+    this.uploadProgress = 0,
     this.error,
   });
 
@@ -32,6 +49,13 @@ class JobChatState {
   final bool hasOlder;
   final bool sending;
 
+  /// The user organises the job (responsible, creator or job admin), so they may send images.
+  final bool canSendImages;
+
+  /// The image being sent (shown with [uploadProgress], 0..1, above the input), null when nothing is uploading.
+  final Uint8List? uploadPreview;
+  final double uploadProgress;
+
   /// The backend's reason when the chat can't be opened (e.g. the user doesn't take part in the job).
   final String? error;
 
@@ -42,6 +66,10 @@ class JobChatState {
     bool? loading,
     bool? hasOlder,
     bool? sending,
+    bool? canSendImages,
+    Uint8List? uploadPreview,
+    double? uploadProgress,
+    bool clearUpload = false,
     String? error,
     bool clearError = false,
   }) => JobChatState(
@@ -51,6 +79,9 @@ class JobChatState {
     loading: loading ?? this.loading,
     hasOlder: hasOlder ?? this.hasOlder,
     sending: sending ?? this.sending,
+    canSendImages: canSendImages ?? this.canSendImages,
+    uploadPreview: clearUpload ? null : uploadPreview ?? this.uploadPreview,
+    uploadProgress: clearUpload ? 0 : uploadProgress ?? this.uploadProgress,
     error: clearError ? null : error ?? this.error,
   );
 }
@@ -92,10 +123,21 @@ class JobChatNotifier extends StateNotifier<JobChatState> {
         hasOlder: chat.messages.length >= _pageSize,
         clearError: true,
       );
+      _loadPermissions();
     } on ApiException catch (e) {
       if (mounted) state = state.copyWith(loading: false, error: e.message);
     } catch (_) {
       if (mounted) state = state.copyWith(loading: false, error: "api_unknown_error");
+    }
+  }
+
+  /// Whether the user may send images: the people list says whether they organise the job.
+  Future<void> _loadPermissions() async {
+    try {
+      final people = await _repository.getPeople(jobId);
+      if (mounted) state = state.copyWith(canSendImages: people.canManage);
+    } catch (_) {
+      // no image button then
     }
   }
 
@@ -151,6 +193,39 @@ class JobChatNotifier extends StateNotifier<JobChatState> {
       if (mounted) state = state.copyWith(sending: false);
       return "api_unknown_error";
     }
+  }
+
+  /// Sends an image with an optional caption; returns the backend's reason when it failed, otherwise null.
+  /// The image is shown with a progress bar while it uploads, and afterwards from the phone (not downloaded again).
+  Future<String?> sendImage(Uint8List bytes, String fileName, String? caption) async {
+    state = state.copyWith(sending: true, uploadPreview: bytes, uploadProgress: 0);
+    try {
+      final message = await _repository.sendImage(
+        jobId,
+        bytes,
+        fileName,
+        caption,
+        onProgress: (sent) {
+          if (mounted) state = state.copyWith(uploadProgress: sent);
+        },
+      );
+      _sentImages[(jobId: jobId, messageId: message.id)] = bytes;
+      if (mounted) {
+        state = state.copyWith(messages: _merge(state.messages, [message]), sending: false, clearUpload: true);
+      }
+      return null;
+    } on ApiException catch (e) {
+      if (mounted) state = state.copyWith(sending: false, clearUpload: true);
+      return e.message;
+    } catch (_) {
+      if (mounted) state = state.copyWith(sending: false, clearUpload: true);
+      return "api_unknown_error";
+    }
+  }
+
+  /// Shows that the picked photo is being prepared (the phone shrinks it), before the upload itself starts.
+  void preparingImage(bool preparing) {
+    if (mounted) state = state.copyWith(sending: preparing);
   }
 
   /// Tapping a reaction: the same one again takes it back, the other one replaces it. Shown at once and set back

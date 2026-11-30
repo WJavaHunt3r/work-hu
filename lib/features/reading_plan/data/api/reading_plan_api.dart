@@ -7,7 +7,7 @@ class ReadingPlanApi {
   /// The plan to show, or null when there is none (the backend answers 204). [language] picks the language of its
   /// title and description.
   Future<Map<String, dynamic>?> getCurrent(String language) async {
-    final res = await _dioClient.dio.get("/reading-plan/current", queryParameters: {"lang": language});
+    final res = await _dioClient.dio.get("/reading-plan/current", queryParameters: {"lang": language, "books": "all"});
     return res.statusCode == 204 || res.data is! Map ? null : res.data as Map<String, dynamic>;
   }
 

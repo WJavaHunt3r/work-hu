@@ -1,3 +1,4 @@
+import 'package:work_hu/api/short_log_interceptor.dart';
 import 'package:dio/dio.dart';
 import 'package:injectable/injectable.dart';
 
@@ -22,7 +23,7 @@ class BufeClient {
     // var adapter = BrowserHttpClientAdapter();
     // adapter.withCredentials = true;
     // _dio.httpClientAdapter = adapter;
-    _dio.interceptors.add(LogInterceptor(responseBody: true, requestBody: true));
+    _dio.interceptors.add(shortLogInterceptor());
   }
 
   Dio get dio => _dio;

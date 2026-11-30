@@ -3,15 +3,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 import 'package:localization/localization.dart';
+import 'package:work_hu/features/bible/data/model/bible_model.dart';
 import 'package:work_hu/features/bible/providers/bible_annotations_provider.dart';
+import 'package:work_hu/features/bible/providers/bible_provider.dart';
 import 'package:work_hu/features/bible/view/bible_annotation_widgets.dart';
 import 'package:work_hu/features/bible/view/bible_chapter_page.dart' show BibleVerseTile;
+import 'package:work_hu/features/bible/view/reading_text_size.dart';
 import 'package:work_hu/features/reading_plan/data/model/bible_translation.dart';
+import 'package:work_hu/features/reading_plan/data/model/reading_plan_model.dart';
 import 'package:work_hu/features/reading_plan/providers/public_notes_provider.dart';
 import 'package:work_hu/features/reading_plan/providers/reading_plan_provider.dart';
 import 'package:work_hu/features/reading_plan/view/offline_hint.dart';
 import 'package:work_hu/features/reading_plan/view/public_notes_section.dart';
+import 'package:work_hu/app/widgets/home_leading.dart';
 
+/// One item of the reading plan: for a Psalms plan a psalm of a bundled translation, for a plan of another book that
+/// book's chapter from the downloaded Bible (downloaded here when it isn't on the device yet).
+///
 /// One psalm in a bundled translation (the user's pick, else by app language), with previous / next and the "read it"
 /// button. Tapping verses selects them for the Bible's highlights, notes, bookmarks, copy and link (the same marks as
 /// in the Bible reader: book "Ps", numbering from [psalmNumbering]) and, for church members while the plan is open,
@@ -35,31 +43,70 @@ class _PsalmReaderPageState extends ConsumerState<PsalmReaderPage> {
     final theme = Theme.of(context);
     final plan = ref.watch(readingPlanProvider).plan;
     final translation = ref.watch(activeTranslationProvider);
-    final text = ref.watch(psalmTextProvider(translation.id));
     final access = ref.watch(publicNotesAccessProvider);
-    final names = psalmsBookName(translation.languageCode);
-    final numbering = psalmNumbering(translation.id, number);
-    final lastVerse = text.value?[number]?.lastOrNull?.number;
+    final book = plan?.book ?? 'Ps';
+    String key(String k) => plan?.textKey(k) ?? k;
+
+    // The text: the bundled psalms, or the chapter of the downloaded Bible
+    final List<Verse>? verses;
+    final ({String name, String abbreviation}) names;
+    final String numbering;
+    final Widget? waiting;
+    if (book == 'Ps') {
+      final text = ref.watch(psalmTextProvider(translation.id));
+      verses = text.value?[number];
+      names = psalmsBookName(translation.languageCode);
+      numbering = psalmNumbering(translation.id, number);
+      waiting = text.isLoading
+          ? const Center(child: CircularProgressIndicator.adaptive())
+          : text.hasError
+          ? Center(child: Text("api_unknown_error".i18n()))
+          : null;
+    } else {
+      final bible = ref.watch(bibleTextProvider(translation.id));
+      final bibleBook = bible.bible?.book(book);
+      verses = bibleBook?.chapter(number);
+      names = bibleBook == null
+          ? (name: plan?.title ?? book, abbreviation: book)
+          : (name: bibleBook.name, abbreviation: bibleBook.abbreviation);
+      numbering = bibleBook?.numberingOf(number) ?? 'kjv';
+      waiting = bible.bible != null
+          ? null
+          : bible.failed
+          ? _DownloadFailed(onRetry: () => ref.read(bibleTextProvider(translation.id).notifier).retry())
+          : Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator.adaptive(),
+                  SizedBox(height: 12.sp),
+                  Text("reading_plan_downloading".i18n()),
+                ],
+              ),
+            );
+    }
+    final lastVerse = verses?.lastOrNull?.number;
     final place = BiblePlace(
       translation: translation.id,
       numbering: numbering,
-      book: 'Ps',
+      book: book,
       chapter: number,
       lastVerse: lastVerse,
     );
-    final marks = verseMarks(ref.watch(bibleAnnotationsProvider), 'Ps', number, numbering, lastVerse: lastVerse);
+    final marks = verseMarks(ref.watch(bibleAnnotationsProvider), book, number, numbering, lastVerse: lastVerse);
     final last = plan?.itemCount ?? 150;
     final done = plan?.myItems.contains(number) ?? false;
     final canMark = plan != null && plan.open;
     final publicNotes = plan != null && access.read;
-    final verses = text.value?[number];
+    final title = book == 'Ps' || verses == null
+        ? key("reading_plan_psalm_title").i18n([number.toString()])
+        : "${names.name} $number";
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          "reading_plan_psalm_title".i18n([number.toString()]),
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
+        leading: homeLeading(context),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
         actions: [
+          const ReadingTextSizeButton(),
           PopupMenuButton<String>(
             tooltip: "reading_plan_translation_pick".i18n(),
             initialValue: translation.id,
@@ -84,41 +131,50 @@ class _PsalmReaderPageState extends ConsumerState<PsalmReaderPage> {
       body: Column(
         children: [
           Expanded(
-            child: text.when(
-              loading: () => const Center(child: CircularProgressIndicator.adaptive()),
-              error: (_, _) => Center(child: Text("api_unknown_error".i18n())),
-              data: (psalms) {
-                final verses = psalms[number];
-                if (verses == null) return Center(child: Text("reading_plan_missing_text".i18n()));
-                return ListView(
-                  padding: EdgeInsets.fromLTRB(12.sp, 8.sp, 12.sp, 16.sp),
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(left: 4.sp),
-                      child: Text(translation.name, style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor)),
-                    ),
-                    SizedBox(height: 8.sp),
-                    for (final v in verses)
-                      Padding(
-                        padding: EdgeInsets.only(bottom: 6.sp),
-                        child: BibleVerseTile(
-                          verse: v,
-                          marks: marks[v.number],
-                          textStyle: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
-                          numberWidth: 28.sp,
-                          selected: _selected.contains(v.number),
-                          onTap: () => setState(
-                            () => _selected.contains(v.number) ? _selected.remove(v.number) : _selected.add(v.number),
-                          ),
-                          onNotes: (notes) => showNotesSheet(context, ref, names.name, notes),
+            child:
+                waiting ??
+                (verses == null
+                    ? Center(child: Text(key("reading_plan_missing_text").i18n()))
+                    : ReadingTextScale(
+                        child: ListView(
+                          padding: EdgeInsets.fromLTRB(12.sp, 8.sp, 12.sp, 16.sp),
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.only(left: 4.sp),
+                              child: Text(
+                                translation.name,
+                                style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+                              ),
+                            ),
+                            SizedBox(height: 8.sp),
+                            for (final v in verses)
+                              Padding(
+                                padding: EdgeInsets.only(bottom: 6.sp),
+                                child: BibleVerseTile(
+                                  verse: v,
+                                  marks: marks[v.number],
+                                  textStyle: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
+                                  numberWidth: 28.sp,
+                                  selected: _selected.contains(v.number),
+                                  onTap: () => setState(
+                                    () => _selected.contains(v.number)
+                                        ? _selected.remove(v.number)
+                                        : _selected.add(v.number),
+                                  ),
+                                  onNotes: (notes) => showNotesSheet(context, ref, names.name, notes),
+                                ),
+                              ),
+                            if (publicNotes)
+                              PublicNotesSection(
+                                planId: plan.id,
+                                item: number,
+                                numbering: numbering,
+                                open: plan.open,
+                                emptyText: key("reading_plan_public_empty").i18n(),
+                              ),
+                          ],
                         ),
-                      ),
-                    if (publicNotes)
-                      PublicNotesSection(planId: plan.id, item: number, numbering: numbering, open: plan.open),
-                  ],
-                );
-              },
-            ),
+                      )),
           ),
           if (_selected.isNotEmpty && verses != null)
             BibleSelectionBar(
@@ -218,4 +274,26 @@ class _PsalmReaderPageState extends ConsumerState<PsalmReaderPage> {
       ),
     );
   }
+}
+
+/// The chapter's translation isn't on the device and could not be downloaded.
+class _DownloadFailed extends StatelessWidget {
+  const _DownloadFailed({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: EdgeInsets.all(24.sp),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text("reading_plan_download_failed".i18n(), textAlign: TextAlign.center),
+          SizedBox(height: 12.sp),
+          FilledButton.tonal(onPressed: onRetry, child: Text("reading_plan_retry".i18n())),
+        ],
+      ),
+    ),
+  );
 }

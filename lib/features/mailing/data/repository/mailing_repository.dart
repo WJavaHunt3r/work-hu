@@ -19,4 +19,16 @@ class MailingRepository {
     final res = await _api.getHistory(page) as Map<String, dynamic>;
     return (res['content'] as List).map((e) => MailingModel.fromJson(e as Map<String, dynamic>)).toList();
   });
+
+  Future<List<MailingExtraRecipientModel>> getExtraRecipients() => guardApi(() async {
+    final res = await _api.getExtraRecipients() as List;
+    return res.map((e) => MailingExtraRecipientModel.fromJson(e as Map<String, dynamic>)).toList();
+  });
+
+  /// [text] may hold several addresses (commas, semicolons, spaces, line breaks); the server splits and checks them.
+  Future<MailingExtraAddResult> addExtraRecipients(String text, String? name) => guardApi(
+    () async => MailingExtraAddResult.fromJson(await _api.addExtraRecipients([text], name) as Map<String, dynamic>),
+  );
+
+  Future<void> removeExtraRecipient(num id) => guardApi(() => _api.removeExtraRecipient(id));
 }

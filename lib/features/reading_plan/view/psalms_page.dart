@@ -8,13 +8,15 @@ import 'package:work_hu/app/models/permission.dart';
 import 'package:work_hu/app/platform/adaptive.dart';
 import 'package:work_hu/app/providers/user_provider.dart';
 import 'package:work_hu/app/widgets/base_container.dart';
+import 'package:work_hu/app/widgets/snowfall.dart';
 import 'package:work_hu/features/reading_plan/data/model/reading_plan_model.dart';
 import 'package:work_hu/features/reading_plan/data/store/reading_plan_cache.dart';
 import 'package:work_hu/features/reading_plan/providers/public_notes_provider.dart';
 import 'package:work_hu/features/reading_plan/providers/reading_plan_provider.dart';
 import 'package:work_hu/features/reading_plan/view/offline_hint.dart';
+import 'package:work_hu/app/widgets/home_leading.dart';
 
-/// The reading challenge: the 150 psalms to tick off, the ranking and the plan.
+/// The reading challenge: the items (psalms, or a book's chapters) to tick off, the ranking and the plan.
 class PsalmsPage extends ConsumerWidget {
   const PsalmsPage({super.key});
 
@@ -26,6 +28,7 @@ class PsalmsPage extends ConsumerWidget {
       length: 4,
       child: Scaffold(
         appBar: AppBar(
+          leading: homeLeading(context),
           title: Text(plan?.title ?? "reading_plan_title".i18n(), style: const TextStyle(fontWeight: FontWeight.bold)),
           bottom: TabBar(
             isScrollable: true,
@@ -38,30 +41,32 @@ class PsalmsPage extends ConsumerWidget {
             ],
           ),
         ),
-        body: state.loading
-            ? const Center(child: CircularProgressIndicator.adaptive())
-            : plan == null
-            ? Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24.sp),
-                  child: Text(state.error ?? "reading_plan_none".i18n(), textAlign: TextAlign.center),
-                ),
-              )
-            : Column(
-                children: [
-                  const ReadingPlanOfflineHint(),
-                  Expanded(
-                    child: TabBarView(
-                      children: [
-                        _ReadTab(plan: plan),
-                        _ArticlesTab(plan: plan),
-                        _RankingTab(plan: plan),
-                        _PlanTab(plan: plan),
-                      ],
-                    ),
+        body: Snowfall(
+          child: state.loading
+              ? const Center(child: CircularProgressIndicator.adaptive())
+              : plan == null
+              ? Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24.sp),
+                    child: Text(state.error ?? "reading_plan_none".i18n(), textAlign: TextAlign.center),
                   ),
-                ],
-              ),
+                )
+              : Column(
+                  children: [
+                    const ReadingPlanOfflineHint(),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          _ReadTab(plan: plan),
+                          _ArticlesTab(plan: plan),
+                          _RankingTab(plan: plan),
+                          _PlanTab(plan: plan),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -127,11 +132,14 @@ class _ReadTab extends ConsumerWidget {
               child: FilledButton.icon(
                 onPressed: () => context.push('/psalms/$next'),
                 icon: const Icon(Icons.play_arrow),
-                label: Text("reading_plan_continue".i18n([next.toString()])),
+                label: Text(plan.textKey("reading_plan_continue").i18n([next.toString()])),
               ),
             ),
           SizedBox(height: 12.sp),
-          Text("reading_plan_tap_hint".i18n(), style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor)),
+          Text(
+            plan.textKey("reading_plan_tap_hint").i18n(),
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+          ),
           SizedBox(height: 8.sp),
           GridView.builder(
             shrinkWrap: true,
@@ -145,6 +153,7 @@ class _ReadTab extends ConsumerWidget {
             itemBuilder: (context, index) {
               final n = index + 1;
               return _PsalmTile(
+                plan: plan,
                 n: n,
                 done: plan.myItems.contains(n),
                 thisWeek: week?.contains(n) ?? false,
@@ -159,8 +168,15 @@ class _ReadTab extends ConsumerWidget {
 }
 
 class _PsalmTile extends StatelessWidget {
-  const _PsalmTile({required this.n, required this.done, required this.thisWeek, this.publicNotes = 0});
+  const _PsalmTile({
+    required this.plan,
+    required this.n,
+    required this.done,
+    required this.thisWeek,
+    this.publicNotes = 0,
+  });
 
+  final ReadingPlanModel plan;
   final int n;
   final bool done;
   final bool thisWeek;
@@ -173,7 +189,7 @@ class _PsalmTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: "reading_plan_psalm_label".i18n([
+      label: plan.textKey("reading_plan_psalm_label").i18n([
         n.toString(),
         (done ? "reading_plan_read" : "reading_plan_unread").i18n(),
       ]),
@@ -291,7 +307,7 @@ class _RankingTabState extends ConsumerState<_RankingTab> {
                 padding: EdgeInsets.all(16.sp),
                 child: Text(
                   data.myRank == null
-                      ? "reading_plan_my_rank_none".i18n()
+                      ? plan.textKey("reading_plan_my_rank_none").i18n()
                       : "reading_plan_my_rank".i18n([data.myRank.toString(), data.myPoints.toString()]),
                   style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                 ),
@@ -300,13 +316,16 @@ class _RankingTabState extends ConsumerState<_RankingTab> {
               Padding(
                 padding: EdgeInsets.only(top: 6.sp, left: 4.sp),
                 child: Text(
-                  "reading_plan_breakdown".i18n([data.myCount.toString(), data.myArticlePoints.toString()]),
+                  plan.textKey("reading_plan_breakdown").i18n([
+                    data.myCount.toString(),
+                    data.myArticlePoints.toString(),
+                  ]),
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
                 ),
               ),
             SizedBox(height: 12.sp),
             if (data.entries.isEmpty)
-              Padding(padding: EdgeInsets.all(16.sp), child: Text("reading_plan_ranking_empty".i18n()))
+              Padding(padding: EdgeInsets.all(16.sp), child: Text(plan.textKey("reading_plan_ranking_empty").i18n()))
             else
               BaseContainer(
                 padding: EdgeInsets.symmetric(horizontal: 16.sp, vertical: 4.sp),
@@ -383,7 +402,7 @@ class _PlanTab extends StatelessWidget {
               ),
               SizedBox(height: 4.sp),
               Text(
-                "reading_plan_totals".i18n([plan.participants.toString(), plan.totalReadings.toString()]),
+                plan.textKey("reading_plan_totals").i18n([plan.participants.toString(), plan.totalReadings.toString()]),
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
               ),
             ],
@@ -403,7 +422,7 @@ class _PlanTab extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          "reading_plan_week_title".i18n([
+                          plan.textKey("reading_plan_week_title").i18n([
                             w.weekNumber.toString(),
                             w.startItem.toString(),
                             w.endItem.toString(),

@@ -9,6 +9,9 @@ import 'package:localization/localization.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:work_hu/app/models/role.dart';
 import 'package:work_hu/app/providers/user_provider.dart';
+import 'package:work_hu/features/bible/data/repository/bible_repository.dart';
+import 'package:work_hu/features/bible/data/store/bible_store_memory.dart';
+import 'package:work_hu/features/bible/providers/bible_provider.dart';
 import 'package:work_hu/features/login/data/model/user_model.dart';
 import 'package:work_hu/features/reading_plan/data/api/reading_plan_api.dart';
 import 'package:work_hu/features/reading_plan/data/model/bible_translation.dart';
@@ -22,6 +25,8 @@ import 'package:work_hu/features/reading_plan/view/reading_plan_articles_admin_p
 import 'package:work_hu/features/reading_plan/view/psalms_page.dart';
 import 'package:work_hu/features/reading_plan/view/reading_plan_card.dart';
 
+import '../bible/bible_test.dart' as bible;
+
 /// A backend in memory: the user starts with psalms 1 and 2 read.
 class FakeApi implements ReadingPlanApi {
   final items = <int>{1, 2};
@@ -29,6 +34,8 @@ class FakeApi implements ReadingPlanApi {
   final languages = <String>[];
   bool open = true;
   bool hasPlan = true;
+  String bookKey = 'Ps';
+  int itemCount = 150;
   final articleReads = <int>{2};
   final saved = <Map<String, dynamic>>[];
   final savedTranslations = <String>[];
@@ -47,8 +54,8 @@ class FakeApi implements ReadingPlanApi {
       : {
           'id': 1,
           'title': language == 'en' ? 'Psalms reading plan' : 'Zsoltárok olvasási terv',
-          'bookKey': 'Ps',
-          'itemCount': 150,
+          'bookKey': bookKey,
+          'itemCount': itemCount,
           'startDate': '2026-10-21',
           'endDate': '2026-11-13',
           'description': 'Közös kihívás',
@@ -210,8 +217,14 @@ Future<FakeApi> pumpPages(
   bool open = true,
   bool followLanguage = false,
   List<String> permissions = const ['READING_PLAN'],
+  String bookKey = 'Ps',
+  int itemCount = 150,
+  bible.FakeBibleApi? bibleApi,
 }) async {
-  final api = FakeApi()..open = open;
+  final api = FakeApi()
+    ..open = open
+    ..bookKey = bookKey
+    ..itemCount = itemCount;
   final router = GoRouter(
     initialLocation: location,
     routes: [
@@ -239,6 +252,9 @@ Future<FakeApi> pumpPages(
       overrides: [
         readingPlanRepoProvider.overrideWithValue(ReadingPlanRepository(api)),
         userDataProvider.overrideWith((ref) => FakeUserProvider(permissions: permissions)),
+        bibleRepoProvider.overrideWithValue(
+          BibleRepository(bibleApi ?? bible.FakeBibleApi(), MemoryBibleStore(), parse: bible.parseNow),
+        ),
         if (!followLanguage) activeTranslationProvider.overrideWithValue(bibleTranslations.first),
         // The real file is tested on its own; reading it needs real async IO, which the widget test clock doesn't run
         psalmTextProvider.overrideWith(
@@ -292,6 +308,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls, ['mark 3', 'unmark 3']);
     expect(find.text('Elolvastam'), findsOneWidget);
+  });
+
+  testWidgets('a plan of another book reads its chapters from the downloaded Bible', (tester) async {
+    final bibleApi = bible.FakeBibleApi();
+    final api = await pumpPages(tester, bookKey: 'John', itemCount: 2, bibleApi: bibleApi);
+
+    expect(find.textContaining('Folytatás'), findsNothing); // both chapters are read in the fake
+    expect(find.textContaining('Koppints egy fejezetre'), findsOneWidget);
+    expect(bibleApi.downloads, isEmpty); // nothing downloaded before a chapter is opened
+
+    await tester.tap(find.text('1'));
+    await tester.pumpAndSettle();
+    expect(bibleApi.downloads, ['kar']);
+    expect(find.text('János 1'), findsOneWidget);
+    expect(find.text('Kezdetben vala az Ige'), findsOneWidget);
+    expect(find.text('Vers 1'), findsNothing); // not the bundled psalm
+
+    await tester.tap(find.text('Elolvasva – visszavonás')); // chapter 1 counts as read in the fake
+    await tester.pumpAndSettle();
+    expect(api.calls, ['unmark 1']);
+
+    await tester.tap(find.text('Következő'));
+    await tester.pumpAndSettle();
+    expect(find.text('2. fejezet'), findsOneWidget);
+    expect(find.text('Ennek a fejezetnek a szövege nem található.'), findsOneWidget);
+  });
+
+  testWidgets('a chapter whose Bible cannot be downloaded offers to try again', (tester) async {
+    final bibleApi = bible.FakeBibleApi()..offline = true;
+    await pumpPages(tester, location: '/psalms/1', bookKey: 'John', itemCount: 2, bibleApi: bibleApi);
+
+    expect(find.text('A szöveg nem tölthető le. Ellenőrizd az internetkapcsolatot.'), findsOneWidget);
+    bibleApi.offline = false;
+    await tester.tap(find.text('Újra'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kezdetben vala az Ige'), findsOneWidget);
   });
 
   testWidgets('previous and next move through the psalms', (tester) async {

@@ -6,6 +6,8 @@ import 'package:work_hu/app/framework/api_exception.dart';
 import 'package:work_hu/features/reading_plan/data/store/reading_plan_cache.dart';
 import 'package:work_hu/features/reading_plan/view/article_body.dart';
 import 'package:work_hu/features/reading_plan/providers/reading_plan_provider.dart';
+import 'package:work_hu/features/bible/view/reading_text_size.dart';
+import 'package:work_hu/app/widgets/home_leading.dart';
 
 /// One article of the reading plan, read only, with the "I have read it" button that gives its extra points.
 class ArticleReaderPage extends ConsumerStatefulWidget {
@@ -43,14 +45,16 @@ class _ArticleReaderPageState extends ConsumerState<ArticleReaderPage> {
     final plan = ref.watch(readingPlanProvider).plan;
     if (plan == null) {
       return Scaffold(
-        appBar: AppBar(),
+        appBar: AppBar(leading: homeLeading(context)),
         body: Center(child: Text("reading_plan_none".i18n())),
       );
     }
     final article = ref.watch(articleProvider((planId: plan.id, id: widget.articleId)));
     return Scaffold(
       appBar: AppBar(
+        leading: homeLeading(context),
         title: Text("reading_plan_tab_articles".i18n(), style: const TextStyle(fontWeight: FontWeight.bold)),
+        actions: const [ReadingTextSizeButton()],
       ),
       body: article.when(
         loading: () => const Center(child: CircularProgressIndicator.adaptive()),
@@ -68,29 +72,31 @@ class _ArticleReaderPageState extends ConsumerState<ArticleReaderPage> {
         data: (a) => Column(
           children: [
             Expanded(
-              child: ListView(
-                padding: EdgeInsets.all(16.sp),
-                children: [
-                  Text(a.title, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
-                  SizedBox(height: 8.sp),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Chip(
-                      avatar: Icon(a.read ? Icons.check_circle : Icons.stars_outlined, size: 18.sp),
-                      label: Text("reading_plan_article_points".i18n([a.points.toString()])),
-                    ),
-                  ),
-                  if (a.language != ref.watch(appLanguageProvider))
-                    Padding(
-                      padding: EdgeInsets.only(top: 8.sp),
-                      child: Text(
-                        "reading_plan_article_other_language".i18n(),
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+              child: ReadingTextScale(
+                child: ListView(
+                  padding: EdgeInsets.all(16.sp),
+                  children: [
+                    Text(a.title, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+                    SizedBox(height: 8.sp),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Chip(
+                        avatar: Icon(a.read ? Icons.check_circle : Icons.stars_outlined, size: 18.sp),
+                        label: Text("reading_plan_article_points".i18n([a.points.toString()])),
                       ),
                     ),
-                  SizedBox(height: 12.sp),
-                  ArticleBody(body: a.body),
-                ],
+                    if (a.language != ref.watch(appLanguageProvider))
+                      Padding(
+                        padding: EdgeInsets.only(top: 8.sp),
+                        child: Text(
+                          "reading_plan_article_other_language".i18n(),
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+                        ),
+                      ),
+                    SizedBox(height: 12.sp),
+                    ArticleBody(body: a.body),
+                  ],
+                ),
               ),
             ),
             SafeArea(

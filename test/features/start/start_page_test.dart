@@ -41,14 +41,14 @@ class TestUser extends ChangeNotifier implements UserProvider {
 
 /// The Status page's data without the backend: the church's numbers this month.
 class FakeStatus extends StateNotifier<StatusState> implements StatusDataNotifier {
-  FakeStatus()
+  FakeStatus({int toOnTrackCount = 35})
     : super(
-        const StatusState(
+        StatusState(
           userRoundHead: UserRoundHeadModel(
             onTrackCount: 40,
             goalCount: 91,
             churchGoal: 80,
-            toOnTrackCount: 35,
+            toOnTrackCount: toOnTrackCount,
             localMyShareGoal: 100,
           ),
         ),
@@ -60,7 +60,7 @@ class FakeStatus extends StateNotifier<StatusState> implements StatusDataNotifie
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-Future<List<String>> pumpStart(WidgetTester tester, {required bool church}) async {
+Future<List<String>> pumpStart(WidgetTester tester, {required bool church, int toOnTrackCount = 35}) async {
   final opened = <String>[];
   final router = GoRouter(
     initialLocation: '/home',
@@ -95,7 +95,7 @@ Future<List<String>> pumpStart(WidgetTester tester, {required bool church}) asyn
         liveStreamsProvider.overrideWith((ref) => Stream.value(const [])),
         statusDataProvider.overrideWith((ref) {
           FakeStatus.created++;
-          return FakeStatus();
+          return FakeStatus(toOnTrackCount: toOnTrackCount);
         }),
       ],
       child: ScreenUtilInit(
@@ -129,6 +129,21 @@ void main() {
     expect(find.text('Helyi státusz'), findsOneWidget);
     expect(find.text('40 fő'), findsOneWidget);
     expect(find.text('Biblia'), findsOneWidget);
+  });
+
+  testWidgets('the people still needed, or On Track once nobody more is needed', (tester) async {
+    await pumpStart(tester, church: true);
+    expect(find.text('35 fő'), findsOneWidget);
+    expect(find.text('80%-hoz'), findsOneWidget);
+
+    for (final reached in [0, -3]) {
+      await tester.pumpWidget(const SizedBox()); // a fresh ProviderScope, with the new numbers
+      await pumpStart(tester, church: true, toOnTrackCount: reached);
+      expect(find.text('Még szükséges'), findsOneWidget);
+      expect(find.text('On Track'), findsOneWidget);
+      expect(find.text('80% elérve'), findsOneWidget);
+      expect(find.text('$reached fő'), findsNothing);
+    }
   });
 
   testWidgets('non-members get the reading challenge and the Bible, and their status is not asked for', (tester) async {

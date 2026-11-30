@@ -275,12 +275,20 @@ class LocalStatusSection extends StatelessWidget {
               ),
               SizedBox(width: 16.sp),
               Expanded(
-                child: _OnTrackStatus(
-                  title: "status_local_required_title".i18n(),
-                  data: "status_local_required_data".i18n([head.toOnTrackCount.toString()]),
-                  subData: "status_local_required_subData".i18n([head.churchGoal.toString()]),
-                  icon: Icons.stars,
-                ),
+                // Nobody more needed: "On Track" instead of 0 (or a negative number)
+                child: head.toOnTrackCount <= 0
+                    ? _OnTrackStatus(
+                        title: "status_local_required_title".i18n(),
+                        data: "home_status_on_track".i18n(),
+                        subData: "status_local_required_reached".i18n([head.churchGoal.toString()]),
+                        icon: Icons.check_circle,
+                      )
+                    : _OnTrackStatus(
+                        title: "status_local_required_title".i18n(),
+                        data: "status_local_required_data".i18n([head.toOnTrackCount.toString()]),
+                        subData: "status_local_required_subData".i18n([head.churchGoal.toString()]),
+                        icon: Icons.stars,
+                      ),
               ),
             ],
           ),

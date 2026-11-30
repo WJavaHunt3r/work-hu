@@ -1,3 +1,4 @@
+import 'package:work_hu/api/short_log_interceptor.dart';
 import 'package:dio/dio.dart';
 import 'package:injectable/injectable.dart';
 import 'package:work_hu/app/locator.dart';
@@ -8,11 +9,12 @@ import '../app/providers/user_provider.dart';
 @singleton
 class DioClient {
   // Override for a device on the LAN: --dart-define=API_BASE_URL=http://<mac-ip>:8990/dukapp/api
-  // static const String _baseUrl = String.fromEnvironment(
-  //   'API_BASE_URL',
-  //   defaultValue: "http://localhost:8990/dukapp/api",
-  // ); //localhost
-  static const String _baseUrl = "https://dukappservice.bcc-ktk.org/dukapp/api"; //Duka
+  // The live server, unless a build says otherwise: --dart-define=API_BASE_URL=http://localhost:8990/dukapp/api
+  // (an Android emulator reaches the Mac as 10.0.2.2)
+  static const String _baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: "https://dukappservice.bcc-ktk.org/dukapp/api",
+  );
 
   static const String _dioContentType = 'application/json';
 
@@ -37,7 +39,7 @@ class DioClient {
     _dio.options.receiveTimeout = _dioReceiveTimeout;
     _dio.options.contentType = _dioContentType;
 
-    _dio.interceptors.add(LogInterceptor(responseBody: true, requestBody: true));
+    _dio.interceptors.add(shortLogInterceptor());
     // Use QueuedInterceptor to prevent race conditions during token refresh
     _dio.interceptors.add(
       QueuedInterceptorsWrapper(

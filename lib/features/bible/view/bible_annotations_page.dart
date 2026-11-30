@@ -8,6 +8,7 @@ import 'package:work_hu/features/bible/data/model/bible_model.dart';
 import 'package:work_hu/features/bible/providers/bible_annotations_provider.dart';
 import 'package:work_hu/features/bible/view/bible_annotation_widgets.dart';
 import 'package:work_hu/features/bible/view/bible_widgets.dart';
+import 'package:work_hu/app/widgets/home_leading.dart';
 
 /// The user's bookmarks, notes and highlights (`/bible/notes`), in Bible order, named in the active translation; a
 /// tap opens the chapter at the verse.
@@ -21,6 +22,7 @@ class BibleAnnotationsPage extends ConsumerWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
+          leading: homeLeading(context),
           title: Text("bible_notes_title".i18n(), style: const TextStyle(fontWeight: FontWeight.bold)),
           bottom: TabBar(
             tabs: [

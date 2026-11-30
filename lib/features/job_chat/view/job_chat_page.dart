@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +10,7 @@ import 'package:work_hu/app/framework/api_exception.dart';
 import 'package:work_hu/app/providers/user_provider.dart';
 import 'package:work_hu/features/job_chat/data/model/job_chat_models.dart';
 import 'package:work_hu/features/job_chat/providers/job_chat_provider.dart';
+import 'package:work_hu/features/job_chat/view/job_chat_media.dart';
 import 'package:work_hu/features/job_chat/view/job_chat_people_sheet.dart';
 
 /// The chat room of a job. Everyone taking part gets a push for new messages unless they mute the chat. Once the
@@ -27,6 +31,60 @@ class _JobChatPageState extends ConsumerState<JobChatPage> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  /// An organiser picks a photo (camera or gallery); the text typed so far goes with it as its caption. The phone
+  /// shrinks it to a JPEG of at most 1280 px (quality 75, a few hundred KB), well under the server's upload limit.
+  Future<void> _pickImage() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: Text("jobs_chat_image_camera".i18n()),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text("jobs_chat_image_gallery".i18n()),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    final notifier = ref.read(jobChatProvider(widget.jobId).notifier);
+    final XFile? picked;
+    try {
+      picked = await ImagePicker().pickImage(source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 75);
+    } catch (_) {
+      showApiError("jobs_chat_image_unavailable".i18n());
+      return;
+    }
+    if (picked == null || !mounted) return;
+    notifier.preparingImage(true);
+    final Uint8List bytes;
+    try {
+      bytes = await picked.readAsBytes();
+    } catch (_) {
+      notifier.preparingImage(false);
+      showApiError("jobs_chat_image_unavailable".i18n());
+      return;
+    }
+    final caption = _controller.text.trim();
+    final problem = await ref
+        .read(jobChatProvider(widget.jobId).notifier)
+        .sendImage(bytes, picked.name.isEmpty ? "image.jpg" : picked.name, caption.isEmpty ? null : caption);
+    if (problem == null) {
+      _controller.clear();
+    } else {
+      showApiError(problem == "api_unknown_error" ? problem.i18n() : problem);
+    }
   }
 
   Future<void> _send() async {
@@ -101,8 +159,10 @@ class _JobChatPageState extends ConsumerState<JobChatPage> {
                       ),
                     ),
                   )
-                else
+                else ...[
+                  if (state.uploadPreview != null) _buildUpload(state),
                   _buildInput(state),
+                ],
               ],
             ),
     );
@@ -128,9 +188,11 @@ class _JobChatPageState extends ConsumerState<JobChatPage> {
         }
         final message = reversed[index];
         return _MessageBubble(
+          jobId: widget.jobId,
           message: message,
           mine: message.userId == myId,
           onReact: state.archived ? null : (reaction) => _react(notifier, message, reaction),
+          onShowReactors: () => showJobChatReactors(context, widget.jobId, message.id),
         );
       },
     );
@@ -139,6 +201,43 @@ class _JobChatPageState extends ConsumerState<JobChatPage> {
   Future<void> _react(JobChatNotifier notifier, JobChatMessageModel message, JobChatReaction reaction) async {
     final problem = await notifier.toggleReaction(message, reaction);
     if (problem != null) showApiError(problem == "api_unknown_error" ? problem.i18n() : problem);
+  }
+
+  /// The photo being sent, with how much of it is uploaded.
+  Widget _buildUpload(JobChatState state) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      color: theme.colorScheme.surfaceContainerHighest,
+      padding: EdgeInsets.symmetric(horizontal: 12.sp, vertical: 8.sp),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8.sp),
+            child: SizedBox(
+              width: 48.sp,
+              height: 48.sp,
+              child: Image.memory(state.uploadPreview!, fit: BoxFit.cover, gaplessPlayback: true),
+            ),
+          ),
+          SizedBox(width: 12.sp),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("jobs_chat_image_uploading".i18n(), style: theme.textTheme.bodyMedium),
+                SizedBox(height: 6.sp),
+                LinearProgressIndicator(
+                  // Upload done but the server not answered yet: a moving bar instead of a full one
+                  value: state.uploadProgress >= 1 ? null : state.uploadProgress,
+                  semanticsLabel: "jobs_chat_image_uploading".i18n(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildInput(JobChatState state) {
@@ -152,6 +251,17 @@ class _JobChatPageState extends ConsumerState<JobChatPage> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              if (state.canSendImages)
+                IconButton(
+                  onPressed: state.sending ? null : _pickImage,
+                  icon: state.sending && state.uploadPreview == null
+                      ? SizedBox.square(
+                          dimension: 20.sp,
+                          child: const CircularProgressIndicator.adaptive(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.add_a_photo_outlined),
+                  tooltip: "jobs_chat_image_send".i18n(),
+                ),
               Expanded(
                 child: TextField(
                   controller: _controller,
@@ -177,13 +287,23 @@ class _JobChatPageState extends ConsumerState<JobChatPage> {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, required this.mine, this.onReact});
+  const _MessageBubble({
+    required this.jobId,
+    required this.message,
+    required this.mine,
+    required this.onShowReactors,
+    this.onReact,
+  });
 
+  final num jobId;
   final JobChatMessageModel message;
   final bool mine;
 
   /// Null in an archived chat: the counts are only shown.
   final ValueChanged<JobChatReaction>? onReact;
+
+  /// Opens who reacted (a long press on a reaction, or the "who" button next to them).
+  final VoidCallback onShowReactors;
 
   @override
   Widget build(BuildContext context) {
@@ -210,6 +330,7 @@ class _MessageBubble extends StatelessWidget {
                     selected: message.myReaction == JobChatReaction.like,
                     tooltip: "jobs_chat_like".i18n(),
                     onTap: onReact == null ? null : () => onReact!(JobChatReaction.like),
+                    onLongPress: message.likes + message.dislikes > 0 ? onShowReactors : null,
                   ),
                   SizedBox(width: 4.sp),
                   _ReactionChip(
@@ -219,7 +340,26 @@ class _MessageBubble extends StatelessWidget {
                     selected: message.myReaction == JobChatReaction.dislike,
                     tooltip: "jobs_chat_dislike".i18n(),
                     onTap: onReact == null ? null : () => onReact!(JobChatReaction.dislike),
+                    onLongPress: message.likes + message.dislikes > 0 ? onShowReactors : null,
                   ),
+                  if (message.likes + message.dislikes > 0)
+                    Tooltip(
+                      message: "jobs_chat_reactors_title".i18n(),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: onShowReactors,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 8.sp, vertical: 4.sp),
+                          child: Text(
+                            "jobs_chat_reactors_who".i18n(),
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -245,7 +385,12 @@ class _MessageBubble extends StatelessWidget {
               message.userName,
               style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.bold, color: scheme.primary),
             ),
-          SelectableText(message.text, style: theme.textTheme.bodyMedium),
+          if (message.isImage)
+            Padding(
+              padding: EdgeInsets.only(top: 4.sp, bottom: message.shownText.isEmpty ? 0 : 6.sp),
+              child: JobChatImageView(jobId: jobId, message: message),
+            ),
+          if (message.shownText.isNotEmpty) SelectableText(message.shownText, style: theme.textTheme.bodyMedium),
           SizedBox(height: 2.sp),
           Align(
             alignment: Alignment.centerRight,
@@ -266,6 +411,7 @@ class _ReactionChip extends StatelessWidget {
     required this.selected,
     required this.tooltip,
     this.onTap,
+    this.onLongPress,
   });
 
   final IconData icon;
@@ -274,6 +420,7 @@ class _ReactionChip extends StatelessWidget {
   final bool selected;
   final String tooltip;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -281,6 +428,8 @@ class _ReactionChip extends StatelessWidget {
     final scheme = theme.colorScheme;
     final color = selected ? scheme.primary : theme.hintColor;
     if (onTap == null && count == 0) return const SizedBox.shrink();
+    // In an archived chat the counts can't be tapped, but still opened to see who reacted
+    final tap = onTap ?? onLongPress;
     return Tooltip(
       message: tooltip,
       child: Material(
@@ -288,7 +437,8 @@ class _ReactionChip extends StatelessWidget {
         shape: StadiumBorder(side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant)),
         child: InkWell(
           customBorder: const StadiumBorder(),
-          onTap: onTap,
+          onTap: tap,
+          onLongPress: onLongPress,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 8.sp, vertical: 3.sp),
             child: Row(

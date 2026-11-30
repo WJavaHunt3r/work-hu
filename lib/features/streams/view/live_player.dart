@@ -27,10 +27,13 @@ import 'package:work_hu/features/streams/view/cast_buttons.dart';
 /// The Cast button plays the stream on a TV instead ([LiveCast]): the phone's own players are closed meanwhile, the
 /// play button controls the TV, and the phone plays again when the session ends. On iOS the AirPlay button sits next to it.
 class LivePlayer extends StatefulWidget {
-  const LivePlayer({super.key, required this.stream, required this.audioOnly});
+  const LivePlayer({super.key, required this.stream, required this.audioOnly, this.tv = false});
 
   final LiveStreamModel stream;
   final bool audioOnly;
+
+  /// On a TV (`TvPlayerPage`): only the picture, filling the screen; no casting, fullscreen or pause button.
+  final bool tv;
 
   @override
   State<LivePlayer> createState() => _LivePlayerState();
@@ -61,6 +64,10 @@ class _LivePlayerState extends State<LivePlayer> {
   void initState() {
     super.initState();
     _watchdog = Timer.periodic(_tick, (_) => _check());
+    if (widget.tv) {
+      _open();
+      return;
+    }
     final cast = LiveCast.instance;
     cast.ensureInitialized();
     cast.show(widget.stream);
@@ -222,11 +229,33 @@ class _LivePlayerState extends State<LivePlayer> {
     }
   }
 
+  /// The TV's whole screen: the picture as large as fits, the connecting spinner, or the sound-only sign.
+  Widget _tvPicture(VideoPlayerController? video, bool showVideo) {
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: showVideo
+            ? AspectRatio(aspectRatio: video!.value.aspectRatio, child: VideoPlayer(video))
+            : _connecting
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(color: Colors.white),
+                  SizedBox(height: 16.sp),
+                  Text("live_connecting".i18n(), style: const TextStyle(color: Colors.white, fontSize: 22)),
+                ],
+              )
+            : Icon(Icons.headphones, size: 96, color: Colors.white70),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final video = _video;
     final showVideo = !_casting && !widget.audioOnly && video != null && video.value.isInitialized && !_connecting;
+    if (widget.tv) return _tvPicture(video, showVideo);
     return Column(
       children: [
         ClipRRect(
@@ -289,7 +318,7 @@ class _LivePlayerState extends State<LivePlayer> {
   }
 }
 
-/// In place of the picture while the TV plays the stream.
+/// In place of the picture while the TV plays the stream (casting from a phone).
 class _CastingNotice extends StatelessWidget {
   const _CastingNotice();
 

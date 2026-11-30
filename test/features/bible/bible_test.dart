@@ -26,7 +26,8 @@ import 'package:work_hu/features/bible/providers/bible_provider.dart';
 import 'package:work_hu/features/bible/view/bible_chapter_page.dart';
 import 'package:work_hu/features/bible/view/bible_page.dart';
 
-/// A small translation in the backend's format: Genesis (2 chapters), Exodus (1), John (1).
+/// A small translation in the backend's format: Genesis (2 chapters), Exodus (1), Psalms (1 long chapter, for
+/// scrolling to a verse far down), John (1).
 Uint8List bibleJson(String id, {String prefix = '', String? johnNumbering, bool johnVerse2 = false}) =>
     Uint8List.fromList(
       utf8.encode(
@@ -75,6 +76,22 @@ Uint8List bibleJson(String id, {String prefix = '', String? johnNumbering, bool 
                   'chapter': 1,
                   'verses': [
                     {'number': 1, 'text': '${prefix}Ezek pedig'},
+                  ],
+                },
+              ],
+            },
+            {
+              'book': 'Ps',
+              'bookId': 19,
+              'name': 'Zsoltárok',
+              'abbreviation': 'Zsolt',
+              'englishName': 'Psalms',
+              'testament': 'OT',
+              'chapters': [
+                {
+                  'chapter': 1,
+                  'verses': [
+                    for (var n = 1; n <= 150; n++) {'number': n, 'text': 'Zsoltár vers $n'},
                   ],
                 },
               ],
@@ -521,7 +538,10 @@ void main() {
     // the two translations number this chapter differently
     expect(find.textContaining('másként számozza'), findsOneWidget);
 
-    // the same numbers: no note
+    // the same numbers: no note (back past the Psalms to Exodus)
+    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.pumpAndSettle();
+    expect(find.text('Zsolt 1'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.chevron_left));
     await tester.pumpAndSettle();
     expect(find.text('2Móz 1'), findsOneWidget);
@@ -772,6 +792,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(background(tester, 'Kezdetben'), isNull);
       expect(server.rows['22222222-2222-4222-8222-222222222222']!['deleted'], isTrue);
+    });
+
+    testWidgets('a verse far down the chapter, not built yet, is scrolled to and lit up', (tester) async {
+      await pumpBible(tester, api: FakeBibleApi(), location: '/bible/Ps/1?verse=140');
+
+      final verse = find.text('Zsoltár vers 140');
+      expect(verse, findsOneWidget);
+      final top = tester.getTopLeft(verse).dy;
+      final screen = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      expect(top, inInclusiveRange(0, screen)); // on the screen, not just built
+      expect(background(tester, 'Zsoltár vers 140'), isNotNull); // lit up
+      await tester.pump(const Duration(seconds: 3)); // the light goes out after two seconds
     });
 
     testWidgets('the list shows bookmarks, notes and highlights in Bible order and opens the verse', (tester) async {

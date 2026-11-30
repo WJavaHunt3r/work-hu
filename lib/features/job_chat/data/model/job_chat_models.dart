@@ -24,12 +24,27 @@ class JobChatMessageModel {
     this.likes = 0,
     this.dislikes = 0,
     this.myReaction,
+    this.image,
+    this.caption,
   });
 
   final num id;
   final num userId;
   final String userName;
+
+  /// For an image message the caption or "📷 Kép" (for app versions without images); show [shownText] instead.
   final String text;
+
+  /// Set for an image sent by an organiser; load it with `jobChatImageProvider`.
+  final JobChatImage? image;
+
+  /// The image's caption (possibly empty); null for a text message.
+  final String? caption;
+
+  bool get isImage => image != null;
+
+  /// What to show as the message's text: the caption for an image, else the text.
+  String get shownText => isImage ? (caption ?? '') : text;
   final DateTime? createDateTime;
   final int likes;
   final int dislikes;
@@ -44,6 +59,8 @@ class JobChatMessageModel {
     likes: (json['likes'] as num?)?.toInt() ?? 0,
     dislikes: (json['dislikes'] as num?)?.toInt() ?? 0,
     myReaction: JobChatReaction.fromApi(json['myReaction']),
+    image: json['image'] is Map<String, dynamic> ? JobChatImage.fromJson(json['image'] as Map<String, dynamic>) : null,
+    caption: json['caption'] as String?,
   );
 
   JobChatMessageModel withReactions(JobChatReactionsModel r) => JobChatMessageModel(
@@ -55,6 +72,50 @@ class JobChatMessageModel {
     likes: r.likes,
     dislikes: r.dislikes,
     myReaction: r.myReaction,
+    image: image,
+    caption: caption,
+  );
+}
+
+/// The size of a chat image, so its place can be kept while it loads.
+class JobChatImage {
+  const JobChatImage({required this.width, required this.height});
+
+  final int width;
+  final int height;
+
+  double get aspectRatio => width > 0 && height > 0 ? width / height : 4 / 3;
+
+  factory JobChatImage.fromJson(Map<String, dynamic> json) =>
+      JobChatImage(width: (json['width'] as num?)?.toInt() ?? 0, height: (json['height'] as num?)?.toInt() ?? 0);
+}
+
+/// Who reacted to a message (`GET /job/{id}/chat/messages/{messageId}/reactions`), each list oldest first.
+class JobChatReactorsModel {
+  const JobChatReactorsModel({this.likes = const [], this.dislikes = const []});
+
+  final List<JobChatReactor> likes;
+  final List<JobChatReactor> dislikes;
+
+  factory JobChatReactorsModel.fromJson(Map<String, dynamic> json) => JobChatReactorsModel(
+    likes: [for (final p in (json['likes'] as List? ?? const [])) JobChatReactor.fromJson(p as Map<String, dynamic>)],
+    dislikes: [
+      for (final p in (json['dislikes'] as List? ?? const [])) JobChatReactor.fromJson(p as Map<String, dynamic>),
+    ],
+  );
+}
+
+class JobChatReactor {
+  const JobChatReactor({required this.userId, required this.name, this.createDateTime});
+
+  final num userId;
+  final String name;
+  final DateTime? createDateTime;
+
+  factory JobChatReactor.fromJson(Map<String, dynamic> json) => JobChatReactor(
+    userId: json['userId'] as num,
+    name: json['name'] as String? ?? '',
+    createDateTime: json['createDateTime'] == null ? null : DateTime.tryParse(json['createDateTime'] as String),
   );
 }
 

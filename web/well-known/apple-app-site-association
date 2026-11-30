@@ -11,7 +11,8 @@
           { "/": "/mentees*" },
           { "/": "/bible*" },
           { "/": "/psalms*" },
-          { "/": "/reset-password*" }
+          { "/": "/reset-password*" },
+          { "/": "/tv-login*" }
         ]
       }
     ]

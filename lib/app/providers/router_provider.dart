@@ -6,11 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:localization/localization.dart';
 import 'package:work_hu/app/notifications/deep_link.dart';
 import 'package:work_hu/app/providers/user_provider.dart';
+import 'package:work_hu/features/tv/view/tv_approve_page.dart';
 import 'package:work_hu/features/bufe/view/kiosk_menu_page.dart';
 import 'package:work_hu/features/activities/view/activities_page.dart';
 import 'package:work_hu/features/audit_log/view/audit_log_page.dart';
 import 'package:work_hu/features/job_chat/view/job_chat_page.dart';
 import 'package:work_hu/features/jobs/view/job_detail_page.dart';
+import 'package:work_hu/features/mailing/view/mailing_extra_recipients_page.dart';
 import 'package:work_hu/features/mailing/view/mailing_history_page.dart';
 import 'package:work_hu/features/mailing/view/mailing_page.dart';
 import 'package:work_hu/features/streams/providers/streams_provider.dart';
@@ -283,6 +285,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => ResetPasswordPage(token: state.uri.queryParameters['token'] ?? ''),
       ),
       GoRoute(path: '/privacy', builder: (context, state) => const PrivacyPolicy()),
+      // The TV's QR code (Android TV / Google TV): confirm signing it in; without a code, type the TV's code
+      GoRoute(
+        path: '/tv-login',
+        builder: (context, state) => TvApprovePage(code: state.uri.queryParameters['code']),
+      ),
       GoRoute(
         path: "/balance/topUp",
         builder: (BuildContext context, GoRouterState state) => TopUpPage(),
@@ -372,6 +379,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: "/admin/mailing/history",
         builder: (BuildContext context, GoRouterState state) => const MailingHistoryPage(),
+      ),
+      GoRoute(
+        path: "/admin/mailing/extra-recipients",
+        builder: (BuildContext context, GoRouterState state) => const MailingExtraRecipientsPage(),
       ),
       // The reading challenge: outside the tab shell, so users without a church (who have no Status page) can open it too
       GoRoute(

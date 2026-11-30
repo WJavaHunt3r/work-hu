@@ -155,6 +155,22 @@ class _MailingPageState extends ConsumerState<MailingPage> {
                     "mailing_recipients_hint".i18n(["${r.members}"]),
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onPrimaryContainer),
                   ),
+                  if (r.extra > 0) ...[
+                    SizedBox(height: 4.sp),
+                    Text(
+                      "mailing_extra_count".i18n(["${r.extra}"]),
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onPrimaryContainer),
+                    ),
+                  ],
+                  SizedBox(height: 8.sp),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => context.push("/admin/mailing/extra-recipients"),
+                      icon: const Icon(Icons.alternate_email),
+                      label: Text("mailing_extra_button".i18n()),
+                    ),
+                  ),
                   if (r.withoutEmail > 0) ...[
                     SizedBox(height: 8.sp),
                     Text(

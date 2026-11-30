@@ -71,6 +71,7 @@ class PublicNotesSection extends ConsumerWidget {
     required this.item,
     required this.numbering,
     required this.open,
+    this.emptyText,
   });
 
   final num planId;
@@ -81,6 +82,9 @@ class PublicNotesSection extends ConsumerWidget {
 
   /// The plan is open: notes can be edited.
   final bool open;
+
+  /// Shown when there are no notes; the psalm's text when null.
+  final String? emptyText;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -107,7 +111,7 @@ class PublicNotesSection extends ConsumerWidget {
         else if (notes.hasError && !notes.hasValue)
           Text("api_unknown_error".i18n(), style: TextStyle(color: theme.hintColor))
         else if (list.isEmpty)
-          Text("reading_plan_public_empty".i18n(), style: TextStyle(color: theme.hintColor))
+          Text(emptyText ?? "reading_plan_public_empty".i18n(), style: TextStyle(color: theme.hintColor))
         else
           for (final note in list)
             _PublicNoteCard(planId: planId, item: item, note: note, numbering: numbering, open: open),

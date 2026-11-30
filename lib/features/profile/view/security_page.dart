@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -65,7 +66,9 @@ class SecurityPageState extends BasePageState<SecurityPage, ProfileState, Profil
       _again.clear();
       FocusManager.instance.primaryFocus?.unfocus();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("security_password_changed_others_out".i18n())));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("security_password_changed_others_out".i18n())));
     } on ApiException catch (e) {
       // The backend answers 400 for a wrong current password (the length is checked here already)
       showApiError(e.statusCode == 400 ? "security_current_password_wrong".i18n() : e.message);
@@ -129,6 +132,19 @@ class SecurityPageState extends BasePageState<SecurityPage, ProfileState, Profil
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Signing in a TV (Android TV / Google TV) that shows a code
+            BaseContainer(
+              padding: EdgeInsets.symmetric(vertical: 4.sp),
+              child: ListTile(
+                contentPadding: EdgeInsets.symmetric(horizontal: 18.sp),
+                leading: Icon(Icons.tv, color: theme.colorScheme.primary),
+                title: Text("tv_login_menu".i18n(), style: const TextStyle(fontWeight: FontWeight.w500)),
+                subtitle: Text("tv_login_menu_hint".i18n()),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/tv-login'),
+              ),
+            ),
+            SizedBox(height: 24.sp),
             // Only in the apps, on phones with Face ID / a fingerprint set up
             if (biometric.available) ...[
               BaseContainer(

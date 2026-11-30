@@ -6,6 +6,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 import 'package:localization/localization.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:work_hu/app/widgets/snowfall.dart';
 import 'package:work_hu/app/framework/base_components/base_page_components/base_page.dart';
 import 'package:work_hu/app/framework/base_components/base_page_components/base_state.dart';
 import 'package:work_hu/app/models/app_theme_mode.dart';
@@ -14,6 +15,7 @@ import 'package:work_hu/app/providers/theme_provider.dart';
 import 'package:work_hu/app/providers/user_provider.dart';
 import 'package:work_hu/app/widgets/base_list_view.dart';
 import 'package:work_hu/app/widgets/settings_tile.dart';
+import 'package:work_hu/features/bible/view/reading_text_size.dart';
 import 'package:work_hu/features/profile/data/state/profile_state.dart';
 import 'package:work_hu/features/profile/view/account_deletion.dart';
 import 'package:work_hu/features/profile/providers/profile_providers.dart';
@@ -124,6 +126,19 @@ class ProfilePageState extends BasePageState<ProfilePage, ProfileState, ProfileD
                 context.push('/profile/theme');
               },
             ),
+            SettingsTile(
+              label: 'text_size_title'.i18n(),
+              icon: Icons.format_size,
+              trailingText: '${(ref.watch(readingTextScaleProvider) * 100).round()}%',
+              onTap: () => showReadingTextSizeSheet(context),
+            ),
+            if (isSnowSeason(DateTime.now()))
+              SettingsTile(
+                label: 'snowfall_title'.i18n(),
+                icon: Icons.ac_unit,
+                trailingText: (ref.watch(snowfallEnabledProvider) ? 'snowfall_on' : 'snowfall_off').i18n(),
+                onTap: () => ref.read(snowfallEnabledProvider.notifier).set(!ref.read(snowfallEnabledProvider)),
+              ),
             SettingsTile(label: 'profile_help_support'.i18n(), icon: Icons.help_outline),
             SettingsTile(
               label: 'profile_delete_account'.i18n(),

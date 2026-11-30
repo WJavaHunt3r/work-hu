@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:work_hu/app/framework/api_exception.dart';
 import 'package:work_hu/app/providers/user_provider.dart';
 import 'package:work_hu/app/widgets/base_container.dart';
+import 'package:work_hu/app/widgets/snowfall.dart';
 import 'package:work_hu/features/bible/providers/bible_provider.dart';
 import 'package:work_hu/features/login/providers/login_provider.dart';
 import 'package:work_hu/features/profile/view/profile_sheet.dart';
@@ -30,28 +31,30 @@ class StartPage extends ConsumerWidget {
         leading: const ProfileAvatarButton(),
         title: Text("start_title".i18n(), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
       ),
-      body: RefreshIndicator.adaptive(
-        onRefresh: () async {
-          if (member) {
-            ref.read(statusDataProvider.notifier).getUserInfoAndUserRounds();
-            ref.invalidate(hasStatusGoalProvider); // a goal set since then brings the Status tab
-          }
-          await ref.read(readingPlanProvider.notifier).load();
-        },
-        child: ListView(
-          padding: EdgeInsets.all(16.sp),
-          children: [
-            // Each shows itself only when there is something to show (a broadcast, a plan the user may see)
-            if (member) const LiveBanner(),
-            const ReadingPlanCard(),
-            if (member) ...[
-              const _LocalStatus(),
-              SizedBox(height: 16.sp),
-              const _QuickLinks(),
-              SizedBox(height: 16.sp),
+      body: Snowfall(
+        child: RefreshIndicator.adaptive(
+          onRefresh: () async {
+            if (member) {
+              ref.read(statusDataProvider.notifier).getUserInfoAndUserRounds();
+              ref.invalidate(hasStatusGoalProvider); // a goal set since then brings the Status tab
+            }
+            await ref.read(readingPlanProvider.notifier).load();
+          },
+          child: ListView(
+            padding: EdgeInsets.all(16.sp),
+            children: [
+              // Each shows itself only when there is something to show (a broadcast, a plan the user may see)
+              if (member) const LiveBanner(),
+              const ReadingPlanCard(),
+              if (member) ...[
+                const _LocalStatus(),
+                SizedBox(height: 16.sp),
+                const _QuickLinks(),
+                SizedBox(height: 16.sp),
+              ],
+              const _BibleCard(),
             ],
-            const _BibleCard(),
-          ],
+          ),
         ),
       ),
     );

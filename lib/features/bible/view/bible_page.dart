@@ -6,6 +6,7 @@ import 'package:localization/localization.dart';
 import 'package:work_hu/features/bible/data/model/bible_model.dart';
 import 'package:work_hu/features/bible/providers/bible_provider.dart';
 import 'package:work_hu/features/bible/view/bible_widgets.dart';
+import 'package:work_hu/app/widgets/home_leading.dart';
 
 /// The Bible (`/bible`): "Continue" at the last chapter read, then a grid of the books (short names, shaded by group:
 /// law, history, poetry, prophets, gospels, letters, ...); a book opens to a grid of its chapters, a chapter to a grid
@@ -56,7 +57,7 @@ class BiblePage extends ConsumerWidget {
         },
         child: Scaffold(
           appBar: AppBar(
-            leading: selected == null ? null : BackButton(onPressed: back),
+            leading: selected == null ? homeLeading(context) : BackButton(onPressed: back),
             title: Text(
               selectedName == null ? "bible_title".i18n() : (chapter == null ? selectedName : "$selectedName $chapter"),
               style: const TextStyle(fontWeight: FontWeight.bold),
