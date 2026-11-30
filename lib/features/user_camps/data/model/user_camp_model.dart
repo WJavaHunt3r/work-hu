@@ -9,11 +9,12 @@ part 'user_camp_model.g.dart';
 abstract class UserCampModel with _$UserCampModel {
   const factory UserCampModel({
     num? id,
-    required UserModel userModel,
-    required CampModel campModel,
-    required num price,
-    required bool participates,
-  }) = _CampModel;
+    // The backend's names are `user` and `camp`
+    @JsonKey(name: 'user') required UserModel userModel,
+    @JsonKey(name: 'camp') required CampModel campModel,
+    @Default(0) num price,
+    @Default(false) bool participates,
+  }) = _UserCampModel;
 
   factory UserCampModel.fromJson(Map<String, dynamic> json) => _$UserCampModelFromJson(json);
 }

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:work_hu/app/framework/api_exception.dart';
 import 'package:work_hu/app/framework/base_components/paged_list/list_query.dart';
 import 'package:work_hu/app/framework/base_components/paginated_response.dart';
 import 'package:work_hu/features/camps/data/api/camps_api.dart';
@@ -32,30 +33,12 @@ class CampRepository {
     }
   }
 
-  Future<CampModel> postCamp(CampModel camp) async {
-    try {
-      final res = await _campApi.postCamp(camp);
-      return CampModel.fromJson(res);
-    } catch (e) {
-      rethrow;
-    }
-  }
+  /// Failures carry the backend's reason ([ApiException]), e.g. a missing date or a camp with registrations.
+  Future<CampModel> postCamp(Map<String, dynamic> camp) =>
+      guardApi(() async => CampModel.fromJson(await _campApi.postCamp(camp)));
 
-  Future<CampModel> putCamp(CampModel camp, num campId) async {
-    try {
-      final res = await _campApi.putCamp(camp, campId);
-      return CampModel.fromJson(res);
-    } catch (e) {
-      rethrow;
-    }
-  }
+  Future<CampModel> putCamp(Map<String, dynamic> camp, num campId) =>
+      guardApi(() async => CampModel.fromJson(await _campApi.putCamp(camp, campId)));
 
-  Future<String> deleteCamp(num campId) async {
-    try {
-      final res = await _campApi.deleteCamp(campId);
-      return res;
-    } catch (e) {
-      rethrow;
-    }
-  }
+  Future<String> deleteCamp(num campId) => guardApi(() async => "${await _campApi.deleteCamp(campId)}");
 }

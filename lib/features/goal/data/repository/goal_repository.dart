@@ -1,4 +1,6 @@
 import 'package:dio/dio.dart';
+import 'package:work_hu/app/framework/api_exception.dart';
+import 'package:work_hu/features/goal/data/model/camp_goal_plan.dart';
 import 'package:work_hu/app/framework/base_components/paged_list/list_query.dart';
 import 'package:work_hu/app/framework/base_components/paginated_response.dart';
 import 'package:work_hu/features/goal/data/api/goal_api.dart';
@@ -67,4 +69,10 @@ class GoalRepository {
       rethrow;
     }
   }
+
+  Future<CampGoalPlan> previewGoalsFromCamps(int seasonYear) =>
+      guardApi(() async => CampGoalPlan.fromJson(await _goalApi.previewGoalsFromCamps(seasonYear) as Map<String, dynamic>));
+
+  Future<CampGoalPlan> applyGoalsFromCamps(int seasonYear) =>
+      guardApi(() async => CampGoalPlan.fromJson(await _goalApi.applyGoalsFromCamps(seasonYear) as Map<String, dynamic>));
 }

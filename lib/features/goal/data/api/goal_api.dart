@@ -69,4 +69,15 @@ class GoalApi {
       rethrow;
     }
   }
+
+  /// What `applyGoalsFromCamps` would do for the season's camp registrations; writes nothing.
+  Future<dynamic> previewGoalsFromCamps(int seasonYear) async {
+    final res = await _dioClient.dio.get("/goal/from-camps", queryParameters: {"seasonYear": seasonYear});
+    return res.data;
+  }
+
+  Future<dynamic> applyGoalsFromCamps(int seasonYear) async {
+    final res = await _dioClient.dio.post("/goal/from-camps", queryParameters: {"seasonYear": seasonYear});
+    return res.data;
+  }
 }

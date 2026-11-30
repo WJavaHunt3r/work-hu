@@ -1,5 +1,4 @@
 import 'package:work_hu/app/locator.dart';
-import 'package:work_hu/features/user_camps/data/model/user_camp_model.dart';
 
 import '../../../../api/dio_client.dart';
 
@@ -38,7 +37,7 @@ class UserCampApi {
     }
   }
 
-  Future<dynamic> postUserCamp(UserCampModel userCamp) async {
+  Future<dynamic> postUserCamp(Map<String, dynamic> userCamp) async {
     try {
       final res = await _dioClient.dio.post("/userCamp", data: userCamp);
       return res.data;
@@ -47,12 +46,23 @@ class UserCampApi {
     }
   }
 
-  Future<dynamic> putUserCamp(UserCampModel userCamp, num userCampId) async {
+  Future<dynamic> putUserCamp(Map<String, dynamic> userCamp, num userCampId) async {
     try {
       final res = await _dioClient.dio.put("/userCamp/$userCampId", data: userCamp);
       return res.data;
     } catch (e) {
       rethrow;
     }
+  }
+
+  Future<dynamic> deleteUserCamp(num userCampId) async {
+    final res = await _dioClient.dio.delete("/userCamp/$userCampId");
+    return res.data;
+  }
+
+  /// Registrations from a CSV of `myShareId, campId` rows; [dryRun] only answers what would happen.
+  Future<dynamic> importUserCamps(String csv, {required bool dryRun}) async {
+    final res = await _dioClient.dio.post("/userCamp/import", data: {"csv": csv, "dryRun": dryRun});
+    return res.data;
   }
 }
